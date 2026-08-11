@@ -1,0 +1,33 @@
+# CatBoost 학습 설정 파일 (YAML)
+
+# 데이터 및 모델 경로 설정
+paths:
+  data_dir: "./data"
+  model_dir: "./submit/model"
+  model_filename: "catboost_model.pkl"
+
+# 컬럼 정의
+columns:
+  id: "row_id"
+  target: "control_success"
+  categorical_cols:
+    - "top_bottom"
+    - "game_type"
+    - "base_state"
+    - "pitcher_id"
+    - "batter_id"
+    - "pitcher_hand"
+    - "batter_hand"
+    - "pitcher_team_id"
+    - "batter_team_id"
+
+# CatBoost 하이퍼파라미터 설정
+model_params:
+  iterations: 1000
+  learning_rate: 0.05
+  depth: 6
+  eval_metric: "Logloss"
+  random_seed: 42
+  task_type: "GPU" # GPU 사용 시 "GPU"로 변경
+  verbose: 100
+  early_stopping_rounds: 50

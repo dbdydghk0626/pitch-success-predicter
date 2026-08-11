@@ -1,0 +1,18 @@
+# 대용량 데이터 파일 제외 (Git 용량 초과 방지)
+data/
+*.csv
+*.zip
+
+# 모델 가중치 및 체크포인트 제외
+*.pkl
+*.pt
+*.bin
+*.pth
+submit/model/
+catboost_info/
+
+# 파이썬 캐시 및 환경 파일 제외
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.env
