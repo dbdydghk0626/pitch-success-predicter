@@ -23,11 +23,15 @@ columns:
 
 # CatBoost 하이퍼파라미터 설정
 model_params:
-  iterations: 1000
-  learning_rate: 0.05
-  depth: 6
+  iterations: 5000
+  learning_rate: 0.02
+  depth: 7
+  l2_leaf_reg: 5
+  random_strength: 1.0
+  bagging_temperature: 0.8
+  border_count: 254
   eval_metric: "Logloss"
   random_seed: 42
   task_type: "GPU" # GPU 사용 시 "GPU"로 변경
   verbose: 100
-  early_stopping_rounds: 50
+  early_stopping_rounds: 150

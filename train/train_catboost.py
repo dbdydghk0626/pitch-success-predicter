@@ -7,6 +7,11 @@ import numpy as np
 from catboost import CatBoostClassifier
 from tqdm import tqdm
 
+# 피처 엔지니어링 모듈 임포트
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from feature_engineering import build_engineered_features, ENGINEERED_CAT_COLS
+
 def load_config(config_path="config.yaml"):
     # 스크립트 실행 위치 고려한 상대 경로 처리
     if not os.path.exists(config_path):
@@ -44,10 +49,24 @@ def main():
         if col in FEATURES:
             train[col] = train[col].fillna("missing").astype(str)
 
-    cat_features = [c for c in CAT_COLS if c in FEATURES]
+    # ── 피처 엔지니어링 적용 ──
+    print("피처 엔지니어링 적용 중...")
+    train = build_engineered_features(train)
+
+    # 새로 추가된 피처들을 FEATURES 리스트에 추가
+    new_features = [c for c in train.columns if c not in FEATURES and c != TARGET]
+    FEATURES = FEATURES + new_features
+
+    # 새로 추가된 범주형 피처 처리
+    for col in ENGINEERED_CAT_COLS:
+        if col in FEATURES:
+            train[col] = train[col].fillna("missing").astype(str)
+
+    cat_features = [c for c in CAT_COLS + ENGINEERED_CAT_COLS if c in FEATURES]
 
     print(f"train 데이터 크기: {train.shape} | 사용 피처 수: {len(FEATURES)}")
     print(f"범주형 피처 ({len(cat_features)}개): {cat_features}")
+    print(f"추가된 파생 피처 ({len(new_features)}개): {new_features}")
     print(f"시즌 범위: {train['season'].min()} ~ {train['season'].max()}")
     print(f"전체 평균 제구 성공률 (r): {train[TARGET].mean():.4f}")
 
@@ -59,15 +78,21 @@ def main():
     print(f"\n[Validation 분할] Train: {len(X_train):,}행 | Val (2024 시즌): {len(X_val):,}행")
 
     # 4. CatBoost 모델 정의 및 학습 (검증)
-    model = CatBoostClassifier(
-        iterations=PARAMS["iterations"],
-        learning_rate=PARAMS["learning_rate"],
-        depth=PARAMS["depth"],
-        eval_metric=PARAMS["eval_metric"],
-        random_seed=PARAMS["random_seed"],
-        task_type=PARAMS["task_type"],
-        verbose=PARAMS["verbose"]
-    )
+    model_params = {
+        "iterations": PARAMS["iterations"],
+        "learning_rate": PARAMS["learning_rate"],
+        "depth": PARAMS["depth"],
+        "eval_metric": PARAMS["eval_metric"],
+        "random_seed": PARAMS["random_seed"],
+        "task_type": PARAMS["task_type"],
+        "verbose": PARAMS["verbose"],
+    }
+    # 선택적 파라미터 추가
+    for opt_key in ["l2_leaf_reg", "random_strength", "bagging_temperature", "border_count"]:
+        if opt_key in PARAMS:
+            model_params[opt_key] = PARAMS[opt_key]
+
+    model = CatBoostClassifier(**model_params)
 
     print("\n--- 검증 모델 학습 시작 (2019~2023 학습 / 2024 검증) ---")
     start_t = time.time()
@@ -93,18 +118,22 @@ def main():
     print(f"★ Validation Score   : {score:.2f}")
     print("==========================================")
 
+    # Feature Importance Top 20 출력
+    feat_imp = model.get_feature_importance()
+    feat_names = model.feature_names_
+    imp_df = pd.DataFrame({"feature": feat_names, "importance": feat_imp})
+    imp_df = imp_df.sort_values("importance", ascending=False).head(20)
+    print("\n[Feature Importance Top 20]")
+    for _, row in imp_df.iterrows():
+        print(f"  {row['feature']:45s} {row['importance']:.2f}")
+
     # 6. 전체 데이터로 재학습 및 저장
     print("\n--- 전체 데이터 재학습 시작 (2019~2024 전체) ---")
     best_iteration = model.get_best_iteration() or PARAMS["iterations"]
     
-    full_model = CatBoostClassifier(
-        iterations=best_iteration,
-        learning_rate=PARAMS["learning_rate"],
-        depth=PARAMS["depth"],
-        random_seed=PARAMS["random_seed"],
-        task_type=PARAMS["task_type"],
-        verbose=PARAMS["verbose"]
-    )
+    full_model_params = model_params.copy()
+    full_model_params["iterations"] = best_iteration
+    full_model = CatBoostClassifier(**full_model_params)
     
     start_t = time.time()
     full_model.fit(
